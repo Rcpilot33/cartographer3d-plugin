@@ -36,7 +36,9 @@ class K2Adapters(Adapters):
 
         self.axis_twist_compensation = None
         if config.has_section("axis_twist_compensation"):
-            self.axis_twist_compensation = KlipperAxisTwistCompensationAdapter(config)
+            self.axis_twist_compensation = KlipperAxisTwistCompensationAdapter(
+                config, x_offset=general.x_offset, y_offset=general.y_offset
+            )
 
     def on_reconnect_models_validated(self) -> None:
         clear_disconnected_warning_from_printer(self.printer)

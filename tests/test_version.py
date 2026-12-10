@@ -29,4 +29,4 @@ def test_source_checkout_uses_released_fallback_version(monkeypatch: MonkeyPatch
     version_file = Path(cartographer.__file__).with_name("__version__.py")
     namespace = runpy.run_path(str(version_file))
 
-    assert namespace["__version__"] == "1.10.1b1+k2.1"
+    assert namespace["__version__"] == "1.11.0rc1+k2.1"

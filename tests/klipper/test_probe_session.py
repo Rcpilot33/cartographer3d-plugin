@@ -7,6 +7,7 @@ import pytest
 
 import cartographer.adapters.klipper_like.utils as _utils_module
 from cartographer.adapters.klipper.probe import KlipperCartographerProbe, KlipperProbeSession
+from cartographer.adapters.klipper_v12.probe import KlipperV12CartographerProbe
 from cartographer.interfaces.printer import Position
 
 if TYPE_CHECKING:
@@ -34,6 +35,16 @@ def session(probe_mode: Mock, toolhead: Mock) -> KlipperProbeSession:
     return KlipperProbeSession(probe_mode, toolhead)
 
 
+def test_native_probe_preserves_command(toolhead: Mock, probe_mode: Mock) -> None:
+    probe = KlipperV12CartographerProbe(toolhead, probe_mode, Mock(), Mock(), Mock())
+    gcmd = Mock()
+
+    assert probe.run_probe(gcmd) == [10, 20, 1.5]
+
+    probe_mode.perform_probe.assert_called_once_with(gcmd=gcmd)
+    assert probe_mode.perform_probe.call_args.kwargs["gcmd"] is gcmd
+
+
 class TestRunProbe:
     def test_calls_perform_probe(self, session: KlipperProbeSession, probe_mode: Mock) -> None:
         gcmd = Mock()
@@ -41,7 +52,8 @@ class TestRunProbe:
 
         session.run_probe(gcmd)
 
-        probe_mode.perform_probe.assert_called_once()
+        probe_mode.perform_probe.assert_called_once_with(gcmd=gcmd)
+        assert probe_mode.perform_probe.call_args.kwargs["gcmd"] is gcmd
 
     def test_stores_result(self, session: KlipperProbeSession) -> None:
         gcmd = Mock()

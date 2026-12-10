@@ -26,6 +26,7 @@ if TYPE_CHECKING:
         Configuration,
         TouchModelConfiguration,
     )
+    from cartographer.interfaces.printer import MacroParams
 
 logger = logging.getLogger(__name__)
 
@@ -240,6 +241,7 @@ class TouchMode(TouchModelSelectorMixin, ProbeMode, Endstop):
         self,
         max_samples: int | None = None,
         *,
+        gcmd: MacroParams,
         threshold_override: int | None = None,
         speed_override: float | None = None,
         log_sequence_start: bool = True,
@@ -271,6 +273,7 @@ class TouchMode(TouchModelSelectorMixin, ProbeMode, Endstop):
 
         self.last_z_result = self._run_probe(
             max_samples=max_samples,
+            gcmd=gcmd,
             threshold_override=threshold_override,
             speed_override=speed_override,
             log_sequence_start=log_sequence_start,
@@ -282,6 +285,7 @@ class TouchMode(TouchModelSelectorMixin, ProbeMode, Endstop):
         self,
         max_samples: int | None = None,
         *,
+        gcmd: MacroParams,
         threshold_override: int | None = None,
         speed_override: float | None = None,
         log_sequence_start: bool = True,
@@ -307,10 +311,7 @@ class TouchMode(TouchModelSelectorMixin, ProbeMode, Endstop):
             # Rejected retract-distance triggers still consume the total touch budget.
             while attempts < effective_max:
                 attempts += 1
-                if threshold_override is None and speed_override is None:
-                    value = self._perform_single_probe()
-                else:
-                    value = self._perform_single_probe(threshold_override, speed_override)
+                value = self._perform_single_probe(threshold_override, speed_override, gcmd=gcmd)
                 if previous is not None and abs(abs(value - previous) - self._config.retract_distance) < 0.01:
                     logger.warning("Ignoring retract-distance phantom trigger at %.4f", value)
                     continue
@@ -329,7 +330,7 @@ class TouchMode(TouchModelSelectorMixin, ProbeMode, Endstop):
         )
 
     def _perform_single_probe(
-        self, threshold_override: int | None = None, speed_override: float | None = None
+        self, threshold_override: int | None = None, speed_override: float | None = None, *, gcmd: MacroParams
     ) -> float:
         model = self.get_model()
         if self._toolhead.get_position().z < self._config.retract_distance:
@@ -337,7 +338,7 @@ class TouchMode(TouchModelSelectorMixin, ProbeMode, Endstop):
         self._toolhead.wait_moves()
 
         max_accel = self._toolhead.get_max_accel()
-        self._toolhead.set_max_accel(TOUCH_ACCEL)
+        self._toolhead.set_max_accel(TOUCH_ACCEL, gcmd=gcmd)
 
         self._threshold_override = threshold_override
         probe_speed = speed_override if speed_override is not None else model.speed
@@ -348,10 +349,10 @@ class TouchMode(TouchModelSelectorMixin, ProbeMode, Endstop):
             time = self._toolhead.get_last_move_time()
             with self._mcu.start_session(lambda sample: sample.time >= time):
                 pass
-            trigger_pos = self._toolhead.z_probing_move(self, speed=probe_speed)
+            trigger_pos = self._toolhead.z_probing_move(self, speed=probe_speed, gcmd=gcmd)
         finally:
-            self._toolhead.set_max_accel(max_accel)
             self._threshold_override = None
+            self._toolhead.set_max_accel(max_accel, gcmd=gcmd)
 
         pos = self._toolhead.get_position()
         self._toolhead.move(
