@@ -1,4 +1,19 @@
-# K2 upstream integration — testing branch
+# K2 integration of Cartographer v1.11.0
+
+This K2 release merges the official v1.11.0 release (`7900faf`) with K2 main
+(`c51ca05`). It keeps the K2 reconnect, homing and mesh safeguards and passes
+the host command through touch probes and the K2 overrides. K2 also passes
+the configured probe offsets to the axis twist adapter.
+
+Install the updated K2 stationary scan wait hook and reload Klippy before updating this plugin.
+The older hook cannot forward the command required by v1.11.0. The updated
+hook in k2-improvements works with both plug-in versions. RC3 passed full mesh scans, idle USB reconnect, probing after reconnect, and first-layer prints on V3 firmware `6.1.0` and V4 firmware `6.2.0`. The V4 was also recalibrated after remounting and printed successfully. No probe firmware change is required.
+
+The source-install fallback is `1.11.0+k2.1`. The K2 release tag is `v1.11.0+k2.1`.
+This release excludes the eight upstream commits after v1.11.0 and the
+separate experimental K2 coil calibration branch.
+
+## Previous K2 integration
 
 This branch merges official Cartographer3D/cartographer3d-plugin main at
 `8c3b0cccbd7699a1002f3b36c6f410ed25461445` into the K2 fork based on

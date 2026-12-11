@@ -63,6 +63,7 @@ class TouchAccuracyMacro(Macro):
         measurements: list[float] = []
         while len(measurements) < p.samples:
             trigger_pos = self._probe.perform_probe(
+                gcmd=params,
                 threshold_override=p.threshold,
                 speed_override=p.speed,
                 log_sequence_start=len(measurements) == 0,

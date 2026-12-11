@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -8,6 +9,7 @@ from numpy.polynomial import Polynomial
 from cartographer.interfaces.configuration import Configuration, ScanModelConfiguration
 from cartographer.interfaces.printer import HomingState, Position, Sample, Toolhead
 from cartographer.macros.probe import QueryProbeMacro
+from tests.mocks.config import MockConfiguration, default_general_config
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -80,47 +82,60 @@ def test_measure_distance_without_model_fails_before_stream(
     start_session.assert_not_called()
 
 
-def test_probe_errors_when_not_homed(probe: Probe, toolhead: Toolhead):
+def test_probe_errors_when_not_homed(probe: Probe, toolhead: Toolhead, params: MacroParams):
     toolhead.is_homed = lambda axis: False
 
     with pytest.raises(RuntimeError):
-        _ = probe.scan.perform_probe()
+        _ = probe.scan.perform_probe(gcmd=params)
 
 
-def test_probe_returns_trigger_position(probe: Probe, toolhead: Toolhead, session: Session[Sample]):
+def test_probe_returns_trigger_position(
+    probe: Probe, toolhead: Toolhead, session: Session[Sample], params: MacroParams
+):
     dist = 1
     z_pos = 2
     session.get_items = lambda: [sample(frequency=dist) for _ in range(11)]
     toolhead.get_position = lambda: Position(0, 0, z_pos)
 
-    trigger_pos = probe.scan.perform_probe()
+    trigger_pos = probe.scan.perform_probe(gcmd=params)
 
     assert trigger_pos == pytest.approx(probe.scan.probe_height + z_pos - dist)  # pyright:ignore[reportUnknownMemberType]
 
 
+@pytest.mark.parametrize(
+    "config",
+    [MockConfiguration(general=replace(default_general_config, x_offset=12.5, y_offset=-23.0))],
+)
 def test_probe_applies_axis_twist_compensation(
+    config: Configuration,
+    mocker: MockerFixture,
     probe: Probe,
     toolhead: Toolhead,
     session: Session[Sample],
     axis_twist_compensation_adapter: AxisTwistCompensationAdapter,
+    params: MacroParams,
 ):
     dist = 2
     z_pos = 2
     z_comp = 0.5
     session.get_items = lambda: [sample(frequency=dist) for _ in range(11)]
-    toolhead.get_position = lambda: Position(0, 0, z_pos)
-    axis_twist_compensation_adapter.get_z_compensation_value = lambda x, y: z_comp
+    assert config.general.x_offset == 12.5
+    assert config.general.y_offset == -23.0
+    toolhead.get_position = lambda: Position(41.0, 67.0, z_pos)
+    compensation = mocker.Mock(return_value=z_comp)
+    axis_twist_compensation_adapter.get_z_compensation_value = compensation
 
-    trigger_pos = probe.scan.perform_probe()
+    trigger_pos = probe.scan.perform_probe(gcmd=params)
 
+    compensation.assert_called_once_with(x=41.0, y=67.0)
     assert trigger_pos == dist + z_comp
 
 
-def test_probe_errors_outside_range(probe: Probe, session: Session[Sample]):
+def test_probe_errors_outside_range(probe: Probe, session: Session[Sample], params: MacroParams):
     session.get_items = lambda: [sample(frequency=-1) for _ in range(11)]
 
     with pytest.raises(RuntimeError):
-        _ = probe.scan.perform_probe()
+        _ = probe.scan.perform_probe(gcmd=params)
 
 
 def test_do_nothing_when_not_homing(mocker: MockerFixture, probe: Probe, homing_state: HomingState):
@@ -197,10 +212,11 @@ def test_connected_query_without_model_still_reports_triggered(
     measure.assert_not_called()
 
 
-def test_probe_does_homing_move(mocker: MockerFixture, probe: Probe, toolhead: Toolhead):
+def test_probe_does_homing_move(mocker: MockerFixture, probe: Probe, toolhead: Toolhead, params: MacroParams):
     probe.scan.measure_distance = mocker.Mock(return_value=3)
     toolhead.z_probing_move = mocker.Mock(return_value=2)
 
-    _ = probe.scan.perform_probe()
+    _ = probe.perform_scan(gcmd=params)
 
-    assert toolhead.z_probing_move.mock_calls == [mocker.call(probe.scan, speed=mocker.ANY)]
+    assert toolhead.z_probing_move.call_args.kwargs["gcmd"] is params
+    assert toolhead.z_probing_move.mock_calls == [mocker.call(probe.scan, speed=mocker.ANY, gcmd=params)]
