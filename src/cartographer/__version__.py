@@ -38,6 +38,6 @@ try:
         version_tuple,
     )
 except ImportError:
-    __version__ = version = "1.11.0rc1+k2.1"
-    __version_tuple__ = version_tuple = (1, 11, 0, "rc1", "k2", 1)
+    __version__ = version = "1.11.0+k2.1"
+    __version_tuple__ = version_tuple = (1, 11, 0, "k2", 1)
     __commit_id__ = commit_id = None
